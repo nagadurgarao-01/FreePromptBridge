@@ -6,27 +6,22 @@ The worker includes a ChatGPT configuration. [OpenAI's consumer terms](https://o
 
 The receiver stores conversations and task status in SQLite. The browser worker processes questions in a dedicated Chromium profile and returns completed answers to the receiver.
 
-## Setup
+## Quick start
 
-Install the dependencies from the project root on a machine with a graphical desktop.
+### 1. Install
 
-```shell
+On a machine with a graphical desktop, install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). The project requires Python 3.12 or newer. Run these commands in a terminal.
+
+```sh
+git clone https://github.com/nagadurgarao-01/FreePromptBridge.git
+cd FreePromptBridge
 uv sync --locked
 uv run playwright install chromium
 ```
 
-Start the receiver and worker in separate terminals. The worker command below selects the built-in ChatGPT configuration. For a different site, pass a platform file as described below.
+### 2. Configure your chat platform
 
-```shell
-uv run uvicorn Unbantu.receiver:app --host 127.0.0.1 --port 8000
-uv run python -m Unbantu.automation
-```
-
-Start the interactive client in a third terminal with `uv run python ask_brain.py`. The client polls until the worker returns an answer or reports a failure.
-
-## Use another platform
-
-Create a JSON file for a page that opens a new chat. Use CSS selectors that match the page's composer, send button and assistant messages. The completion selector must match the assistant message itself once it has finished generating. This example uses placeholder selectors.
+Create `platform.json` in the project folder. The URL and CSS selectors below are placeholders. Open your platform in a browser, use Developer Tools → Inspect to find its controls, and replace each value.
 
 ```json
 {
@@ -38,14 +33,75 @@ Create a JSON file for a page that opens a new chat. Use CSS selectors that matc
 }
 ```
 
-If the site requires sign-in, run the first command once. Start the receiver as usual, then run the second command to process questions with that platform.
+- `url` should open a fresh chat. Use the final URL after sign-in.
+- `composer` and `send` should each select one element. The composer must accept text.
+- `response` should match assistant messages. `completed_response` must match that same message element once generation has finished.
 
-```shell
+If sign-in is required, run the command below once. Sign in in the Chromium window and press Enter in the terminal to save the profile.
+
+```sh
 uv run python -m Unbantu.automation --platform platform.json --login
+```
+
+### 3. Start the receiver and worker
+
+Run each command in its own terminal from the project folder. The receiver listens on your machine only.
+
+```sh
+uv run uvicorn Unbantu.receiver:app --host 127.0.0.1 --port 8000
+```
+
+```sh
 uv run python -m Unbantu.automation --platform platform.json
 ```
 
-Use the final chat URL after sign-in. A configured worker refuses to send prompts across origins, and each configured origin gets a separate browser profile by default. Keep one platform per receiver queue. If you want multiple platforms available at once, run separate receivers with different ports and SQLite databases.
+Wait for the worker to print `Waiting for questions...`.
+
+### 4. Make your first API call
+
+Save the following as `first_call.py` and run `uv run python first_call.py` in a third terminal. The example submits a question to `POST /ask` and polls `GET /task/{task_id}` for the answer.
+
+```python
+import time
+
+import requests
+
+base_url = "http://127.0.0.1:8000"
+
+with requests.Session() as client:
+    response = client.post(
+        f"{base_url}/ask",
+        json={"prompt": "Explain gravity in one sentence."},
+        timeout=10,
+    )
+    response.raise_for_status()
+    task = response.json()
+    task_url = f"{base_url}/task/{task['task_id']}"
+
+    deadline = time.monotonic() + 300
+    while (remaining := deadline - time.monotonic()) > 0:
+        response = client.get(task_url, timeout=min(10, remaining))
+        response.raise_for_status()
+        result = response.json()
+
+        if result["status"] == "completed":
+            print(result["answer"])
+            print("Session ID:", task["session_id"])
+            break
+        if result["status"] == "failed":
+            raise RuntimeError(result.get("error") or "The browser worker failed.")
+
+        time.sleep(max(0, min(2, deadline - time.monotonic())))
+    else:
+        raise TimeoutError(f"No answer within 5 minutes. Task ID {task['task_id']}")
+```
+
+To continue the conversation, include `"session_id": task["session_id"]` with your next `POST /ask` request. If you'd rather chat from the terminal, run `uv run python ask_brain.py`.
+
+## Platform and profile settings
+
+A configured worker refuses to send prompts across origins, and each configured origin gets a separate browser profile by default. Keep one platform per receiver queue. To use multiple platforms at once, run separate receivers with different ports and SQLite databases.
+
 
 ## Task recovery
 
