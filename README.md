@@ -19,47 +19,33 @@ uv sync --locked
 uv run playwright install chromium
 ```
 
-### 2. Configure your chat platform
+### 2. Start the local demo
 
-Create `platform.json` in the project folder. The URL and CSS selectors below are placeholders. Open your platform in a browser, use Developer Tools → Inspect to find its controls, and replace each value.
-
-```json
-{
-  "url": "https://chat.example.com/new",
-  "composer": "textarea[name='prompt']",
-  "send": "button[type='submit']",
-  "response": "[data-role='assistant']",
-  "completed_response": "[data-role='assistant'][data-state='complete']"
-}
-```
-
-- `url` should open a fresh chat. Use the final URL after sign-in.
-- `composer` and `send` should each select one element. The composer must accept text.
-- `response` should match assistant messages. `completed_response` must match that same message element once generation has finished.
-
-If sign-in is required, run the command below once. Sign in in the Chromium window and press Enter in the terminal to save the profile.
+The demo returns scripted replies in your browser. It needs no account, API key, or connection to an external chat service after setup. From the project folder, serve the demo page and leave this terminal running.
 
 ```sh
-uv run python -m Unbantu.automation --platform platform.json --login
+uv run python -m http.server 8765 --bind 127.0.0.1 --directory examples/demo
 ```
+
+You can open [Demo Chat](http://127.0.0.1:8765/) in your browser to try it by hand. The included [`examples/platform.json`](examples/platform.json) already points to this page and contains matching selectors.
 
 ### 3. Start the receiver and worker
 
-Run each command in its own terminal from the project folder. The receiver listens on your machine only.
+Run each command in its own terminal from the project folder.
 
 ```sh
 uv run uvicorn Unbantu.receiver:app --host 127.0.0.1 --port 8000
 ```
 
 ```sh
-uv run python -m Unbantu.automation --platform platform.json
+uv run python -m Unbantu.automation --platform examples/platform.json
 ```
 
 Wait for the worker to print `Waiting for questions...`.
 
 ### 4. Make your first API call
 
-Save the following as `first_call.py` and run `uv run python first_call.py` in a third terminal. The example submits a question to `POST /ask` and polls `GET /task/{task_id}` for the answer.
+Save the following as `first_call.py` and run `uv run python first_call.py` in another terminal. The example submits a question to `POST /ask` and polls `GET /task/{task_id}` for the answer.
 
 ```python
 import time
@@ -96,7 +82,26 @@ with requests.Session() as client:
         raise TimeoutError(f"No answer within 5 minutes. Task ID {task['task_id']}")
 ```
 
+The demo prints the answer below, followed by your session ID.
+
+> Demo reply: Gravity is the attraction between objects with mass.
+
 To continue the conversation, include `"session_id": task["session_id"]` with your next `POST /ask` request. If you'd rather chat from the terminal, run `uv run python ask_brain.py`.
+
+## Use your own chat platform
+
+Copy [`examples/platform.json`](examples/platform.json) to `platform.json` and replace its URL and CSS selectors using your browser's Developer Tools. Use a site where you have permission to automate the browser.
+
+- `url` should open a fresh chat. Use the final URL after sign-in.
+- `composer` and `send` should each match one element. The composer must accept text.
+- `response` should match assistant messages. `completed_response` must match the same message element once generation finishes.
+
+If sign-in is required, run the first command once, sign in in Chromium, and press Enter in the terminal. Use the second command to run the worker with your platform instead of the demo.
+
+```sh
+uv run python -m Unbantu.automation --platform platform.json --login
+uv run python -m Unbantu.automation --platform platform.json
+```
 
 ## Platform and profile settings
 
@@ -105,7 +110,7 @@ A configured worker refuses to send prompts across origins, and each configured 
 
 ## Task recovery
 
-The receiver keeps queued tasks, task status, and conversation history in the same SQLite database. A browser worker renews its 30-second claim every 10 seconds while working. If the worker crashes, another worker can reclaim the same task once the claim expires. The receiver rejects results from expired or replaced claims and saves at most one assistant message per task. Recovery can submit the prompt to ChatGPT again if the first worker stopped before saving the answer.
+The receiver keeps queued tasks, task status, and conversation history in the same SQLite database. A browser worker renews its 30-second claim every 10 seconds while working. If the worker crashes, another worker can reclaim the same task once the claim expires. The receiver rejects results from expired or replaced claims and saves at most one assistant message per task. Recovery can submit the prompt to the chat platform again if the first worker stopped before saving the answer.
 
 Restart the receiver and worker together when upgrading to claim-based recovery.
 

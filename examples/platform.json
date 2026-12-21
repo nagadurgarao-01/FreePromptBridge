@@ -1,0 +1,7 @@
+{
+  "url": "http://127.0.0.1:8765/",
+  "composer": "#prompt",
+  "send": "#chat-form button[type='submit']",
+  "response": "[data-role='assistant']",
+  "completed_response": "[data-role='assistant'][data-state='complete']"
+}

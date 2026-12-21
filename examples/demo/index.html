@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FreePromptBridge Demo Chat</title>
+  <style>
+    :root {
+      font: 100%/1.5 system-ui, sans-serif;
+      color-scheme: light dark;
+      --border: color-mix(in srgb, CanvasText 25%, Canvas);
+      --reply: color-mix(in srgb, CanvasText 7%, Canvas);
+    }
+    body { margin: 0; padding: clamp(1rem, 5vw, 3rem); }
+    main { max-width: 42rem; margin-inline: auto; }
+    h1 { margin: 0; line-height: 1.2; }
+    header p { margin: .6rem 0 1.5rem; }
+    form, label { display: grid; gap: .5rem; }
+    textarea, button { font: inherit; }
+    textarea { resize: vertical; padding: .7rem; border: 1px solid var(--border); border-radius: .4rem; }
+    button { justify-self: start; padding: .5rem 1.2rem; border: 1px solid var(--border); border-radius: .4rem; }
+    button:not(:disabled) { cursor: pointer; }
+    [role="log"] { display: grid; gap: .6rem; margin-block: 1.2rem; }
+    [role="log"] p { margin: 0; padding: .65rem .8rem; border-radius: .4rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    [data-role="user"] { justify-self: end; border: 1px solid var(--border); }
+    [data-role="assistant"] { background: var(--reply); }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>FreePromptBridge Demo Chat</h1>
+      <p>Try the browser worker with a local page that returns scripted replies. No account is needed.</p>
+    </header>
+    <div id="messages" role="log" aria-label="Conversation"></div>
+    <form id="chat-form">
+      <label for="prompt">Message
+        <textarea id="prompt" name="prompt" rows="3" required></textarea>
+      </label>
+      <button type="submit">Send</button>
+    </form>
+  </main>
+  <script>
+    const form = document.querySelector("#chat-form");
+    const prompt = document.querySelector("#prompt");
+    const send = form.querySelector("button");
+    const messages = document.querySelector("#messages");
+
+    function appendMessage(role, text) {
+      const message = document.createElement("p");
+      message.dataset.role = role;
+      message.textContent = text;
+      messages.append(message);
+      return message;
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      // The receiver adds history before the current question.
+      const question = prompt.value.split("\nCurrent question:\n").at(-1).trim();
+      if (!question || send.disabled) return;
+
+      appendMessage("user", question);
+      prompt.value = "";
+      send.disabled = true;
+      const reply = appendMessage("assistant", "Preparing demo reply…");
+      reply.dataset.state = "generating";
+
+      window.setTimeout(() => {
+        reply.textContent = question.toLowerCase() === "explain gravity in one sentence."
+          ? "Demo reply: Gravity is the attraction between objects with mass."
+          : "Demo reply: " + question;
+        reply.dataset.state = "complete";
+        send.disabled = false;
+      }, 300);
+    });
+  </script>
+</body>
+</html>
